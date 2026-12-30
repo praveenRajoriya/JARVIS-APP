@@ -6,255 +6,426 @@ import {
   Text,
   StyleSheet,
   Pressable,
+  ScrollView,
   StatusBar,
+  TextInput,
+  Keyboard,
 } from 'react-native';
 
-import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Speech from 'expo-speech';
+
+import {
+  ExpoSpeechRecognitionModule,
+  useSpeechRecognitionEvent,
+} from 'expo-speech-recognition';
+
+import { processCommand } from '../../features/commands/commandProcessor';
+import { executeCommand } from '../../features/commands/commandExecutor';
 
 export default function HomeScreen() {
-
   const [isListening, setIsListening] = useState(false);
+  const [command, setCommand] = useState('');
+  const [response, setResponse] = useState(
+    'Hello! I am JARVIS. How can I help you?'
+  );
 
-  const handleMicPress = () => {
-    setIsListening(!isListening);
+  // Execute both typed and spoken commands
+  const runCommand = async (text: string) => {
+    if (!text.trim()) {
+      setResponse('Please enter a command first.');
+      return;
+    }
+
+    const result = processCommand(text);
+
+    setCommand('');
+    Keyboard.dismiss();
+
+    setResponse(result.message);
+
+    const executionMessage = await executeCommand(result);
+
+    setResponse(executionMessage);
+
+    // Make JARVIS speak the response
+    Speech.speak(executionMessage, {
+      language: 'en-IN',
+      rate: 0.95,
+      pitch: 1.0,
+    });
+  };
+
+  // Typed command handler
+  const handleSend = async () => {
+    await runCommand(command);
+  };
+
+  // Speech recognition started
+  useSpeechRecognitionEvent('start', () => {
+    setIsListening(true);
+    setResponse('JARVIS is listening. Speak now...');
+  });
+
+  // Speech recognition stopped
+  useSpeechRecognitionEvent('end', () => {
+    setIsListening(false);
+  });
+
+  // Receive recognized speech
+  useSpeechRecognitionEvent('result', (event) => {
+    const transcript = event.results[0]?.transcript;
+
+    if (!transcript) return;
+
+    setCommand(transcript);
+
+    // Execute only the final recognized sentence
+    if (event.isFinal) {
+      void runCommand(transcript);
+    }
+  });
+
+  // Handle speech recognition errors
+  useSpeechRecognitionEvent('error', (event) => {
+    if (event.error === 'no-speech') {
+      console.log('No speech detected. Try speaking again.');
+    } else {
+      console.error('SPEECH RECOGNITION ERROR:', event.error);
+    }
+
+    setIsListening(false);
+    setResponse(`Voice recognition error: ${event.error}`);
+  });
+
+  // Start or stop voice recognition
+  const handleMicPress = async () => {
+    try {
+      if (isListening) {
+        ExpoSpeechRecognitionModule.stop();
+        return;
+      }
+
+      // Request microphone permission
+      const permission =
+        await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+
+      if (!permission.granted) {
+        setResponse(
+          'Microphone permission is required. Please allow microphone access.'
+        );
+        return;
+      }
+
+      setCommand('');
+
+      Speech.stop();
+
+      // Start native speech recognition
+      ExpoSpeechRecognitionModule.start({
+        lang: 'en-IN',
+        interimResults: true,
+        maxAlternatives: 1,
+        continuous: false,
+      });
+
+    } catch (error) {
+      console.error('MICROPHONE ERROR:', error);
+
+      setIsListening(false);
+      setResponse('Unable to start voice recognition.');
+    }
   };
 
   return (
-
-    <SafeAreaView style={styles.container}>
-
+    <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      {/* Header */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
 
-      <View style={styles.header}>
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.logo}>J.A.R.V.I.S</Text>
+            <Text style={styles.subtitle}>
+              YOUR PERSONAL ASSISTANT
+            </Text>
+          </View>
 
-        <Text style={styles.logo}>
-          J.A.R.V.I.S
-        </Text>
+          <Text style={styles.robot}>🤖</Text>
+        </View>
 
-        <Text style={styles.subtitle}>
-          PERSONAL VOICE ASSISTANT
-        </Text>
-
-      </View>
-
-      {/* System Status */}
-
-      <View style={styles.statusContainer}>
-
-        <View
-          style={[
-            styles.statusDot,
-            isListening && styles.activeDot,
-          ]}
-        />
-
-        <Text style={styles.statusText}>
-          {isListening ? 'LISTENING...' : 'SYSTEM ONLINE'}
-        </Text>
-
-      </View>
-
-      {/* Main Assistant Section */}
-
-      <View style={styles.main}>
-
-        <Text style={styles.greeting}>
-          Hello, I'm JARVIS.
-        </Text>
-
-        <Text style={styles.instruction}>
-          {isListening
-            ? 'I am listening. Speak your command.'
-            : 'How can I help you today?'}
-        </Text>
-
-        {/* Microphone Button */}
-
-        <Pressable
-          onPress={handleMicPress}
-          style={[
-            styles.micButton,
-            isListening && styles.micActive,
-          ]}
-        >
-
-          <Text style={styles.micIcon}>
-            {isListening ? '■' : '🎙'}
+        {/* Welcome */}
+        <View style={styles.welcome}>
+          <Text style={styles.greeting}>
+            Hello, Praveen!
           </Text>
 
-        </Pressable>
+          <Text style={styles.question}>
+            How can I help you today?
+          </Text>
+        </View>
 
-        <Text style={styles.micLabel}>
-          {isListening ? 'TAP TO STOP' : 'TAP TO SPEAK'}
-        </Text>
+        {/* Assistant Status */}
+        <View style={styles.statusContainer}>
+          <View
+            style={[
+              styles.statusDot,
+              isListening && styles.listeningDot,
+            ]}
+          />
 
-      </View>
+          <Text style={styles.statusText}>
+            {isListening ? 'Listening...' : 'System Ready'}
+          </Text>
+        </View>
 
-      {/* Suggested Commands */}
+        {/* Microphone */}
+        <View style={styles.micSection}>
+          <Pressable
+            onPress={handleMicPress}
+            style={[
+              styles.micButton,
+              isListening && styles.micActive,
+            ]}
+          >
+            <Text style={styles.micIcon}>🎙️</Text>
+          </Pressable>
 
-      <View style={styles.commandCard}>
+          <Text style={styles.micTitle}>
+            {isListening
+              ? 'JARVIS is listening'
+              : 'Tap to speak'}
+          </Text>
 
-        <Text style={styles.cardTitle}>
+          <Text style={styles.micSubtitle}>
+            {isListening
+              ? 'Speak your command clearly.'
+              : 'Your commands, my actions.'}
+          </Text>
+        </View>
+
+        {/* Response */}
+        <View style={styles.responseContainer}>
+          <Text style={styles.responseLabel}>
+            JARVIS RESPONSE
+          </Text>
+
+          <Text style={styles.responseText}>
+            {response}
+          </Text>
+        </View>
+
+        {/* Text Command */}
+        <View style={styles.inputContainer}>
+          <TextInput
+            style={styles.input}
+            placeholder="Type a command..."
+            placeholderTextColor="#8295A8"
+            value={command}
+            onChangeText={setCommand}
+            onSubmitEditing={handleSend}
+            returnKeyType="send"
+          />
+
+          <Pressable
+            style={styles.sendButton}
+            onPress={handleSend}
+          >
+            <Text style={styles.sendText}>➤</Text>
+          </Pressable>
+        </View>
+
+        {/* Examples */}
+        <Text style={styles.sectionTitle}>
           TRY SAYING
         </Text>
 
-        <Text style={styles.command}>
-          "Open YouTube"
-        </Text>
+        {[
+          'Hello Jarvis',
+          'Open YouTube',
+          'Open Camera',
+          'What time is it?',
+          'Help',
+        ].map((item) => (
+          <Pressable
+            key={item}
+            style={styles.commandCard}
+            onPress={() => setCommand(item)}
+          >
+            <Text style={styles.commandIcon}>✦</Text>
+            <Text style={styles.commandText}>{item}</Text>
+          </Pressable>
+        ))}
 
-        <Text style={styles.command}>
-          "Open Camera"
-        </Text>
-
-        <Text style={styles.command}>
-          "What time is it?"
-        </Text>
-
-      </View>
-
-      {/* Footer */}
-
-      <Text style={styles.footer}>
-        JARVIS PERSONAL ASSISTANT • VERSION 1.0
-      </Text>
-
-    </SafeAreaView>
-
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-
   container: {
     flex: 1,
     backgroundColor: '#07111F',
-    paddingHorizontal: 24,
+    paddingHorizontal: 22,
   },
-
   header: {
-    alignItems: 'center',
     marginTop: 25,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-
   logo: {
     color: '#42D9FF',
-    fontSize: 32,
-    fontWeight: '800',
-    letterSpacing: 5,
+    fontSize: 25,
+    fontWeight: 'bold',
+    letterSpacing: 3,
   },
-
   subtitle: {
     color: '#8295A8',
-    fontSize: 10,
-    letterSpacing: 3,
+    fontSize: 9,
+    letterSpacing: 2,
+    marginTop: 5,
+  },
+  robot: {
+    fontSize: 30,
+  },
+  welcome: {
+    marginTop: 40,
+  },
+  greeting: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: 'bold',
+  },
+  question: {
+    color: '#8295A8',
+    fontSize: 15,
     marginTop: 8,
   },
-
   statusContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    alignSelf: 'center',
     marginTop: 35,
+    gap: 8,
   },
-
   statusDot: {
     width: 9,
     height: 9,
-    borderRadius: 10,
-    backgroundColor: '#36D399',
-    marginRight: 9,
-  },
-
-  activeDot: {
+    borderRadius: 5,
     backgroundColor: '#42D9FF',
   },
-
+  listeningDot: {
+    backgroundColor: '#00FF99',
+  },
   statusText: {
-    color: '#A9C1D5',
-    fontSize: 12,
-    letterSpacing: 2,
+    color: '#A9C4D8',
+    fontSize: 13,
   },
-
-  main: {
-    flex: 1,
+  micSection: {
     alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 25,
   },
-
-  greeting: {
-    color: '#FFFFFF',
-    fontSize: 25,
-    fontWeight: '700',
-  },
-
-  instruction: {
-    color: '#91A5B8',
-    fontSize: 14,
-    marginTop: 12,
-    textAlign: 'center',
-  },
-
   micButton: {
-    width: 150,
-    height: 150,
-    borderRadius: 100,
+    width: 155,
+    height: 155,
+    borderRadius: 80,
+    backgroundColor: '#102C43',
     borderWidth: 2,
     borderColor: '#42D9FF',
-    backgroundColor: '#102B42',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 45,
     elevation: 12,
   },
-
   micActive: {
-    backgroundColor: '#164C64',
-    borderColor: '#FFFFFF',
+    backgroundColor: '#164C4A',
+    borderColor: '#00FF99',
   },
-
   micIcon: {
     fontSize: 55,
-    color: '#FFFFFF',
   },
-
-  micLabel: {
-    color: '#42D9FF',
-    fontSize: 12,
-    letterSpacing: 3,
+  micTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '600',
     marginTop: 22,
   },
-
-  commandCard: {
-    backgroundColor: '#102033',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 25,
+  micSubtitle: {
+    color: '#8295A8',
+    fontSize: 12,
+    marginTop: 7,
+  },
+  responseContainer: {
+    marginTop: 25,
+    padding: 16,
+    backgroundColor: '#102338',
+    borderRadius: 13,
     borderWidth: 1,
     borderColor: '#1B3B54',
   },
-
-  cardTitle: {
+  responseLabel: {
     color: '#42D9FF',
     fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 2,
-    marginBottom: 14,
+    fontWeight: 'bold',
+    letterSpacing: 1.5,
+    marginBottom: 9,
   },
-
-  command: {
-    color: '#D5E4F0',
+  responseText: {
+    color: '#FFFFFF',
     fontSize: 14,
+    lineHeight: 22,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    marginTop: 25,
+    backgroundColor: '#102338',
+    borderRadius: 13,
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    borderWidth: 1,
+    borderColor: '#1B3B54',
+  },
+  input: {
+    flex: 1,
+    height: 52,
+    color: '#FFFFFF',
+    fontSize: 14,
+  },
+  sendButton: {
+    padding: 10,
+  },
+  sendText: {
+    color: '#42D9FF',
+    fontSize: 22,
+  },
+  sectionTitle: {
+    color: '#8295A8',
+    fontSize: 12,
+    fontWeight: 'bold',
+    letterSpacing: 2,
+    marginTop: 30,
+    marginBottom: 15,
+  },
+  commandCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#102338',
+    borderRadius: 10,
+    padding: 15,
     marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#1B3B54',
   },
-
-  footer: {
-    color: '#60778B',
-    fontSize: 9,
-    textAlign: 'center',
-    marginBottom: 12,
-    letterSpacing: 1,
+  commandIcon: {
+    color: '#42D9FF',
+    fontSize: 17,
+    marginRight: 12,
   },
-
+  commandText: {
+    color: '#D7E5F2',
+    fontSize: 14,
+  },
 });
