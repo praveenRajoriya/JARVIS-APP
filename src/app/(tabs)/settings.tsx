@@ -12,9 +12,7 @@ import {
 
 import { router } from 'expo-router';
 
-import {
-  useAppSettings,
-} from '../../context/AppSettingsContext';
+import { useAppSettings } from '../../context/AppSettingsContext';
 
 const settingsOptions = [
   {
@@ -44,7 +42,6 @@ const settingsOptions = [
 ];
 
 export default function SettingsScreen() {
-
   const {
     voiceAssistant,
     voiceResponse,
@@ -57,8 +54,29 @@ export default function SettingsScreen() {
     setSoundEffects,
     setVibration,
     setDarkTheme,
-
   } = useAppSettings();
+
+  const theme = darkTheme
+    ? {
+        background: '#07111F',
+        card: '#102338',
+        border: '#1B3B54',
+        heading: '#FFFFFF',
+        description: '#8295A8',
+        accent: '#42D9FF',
+        footer: '#526579',
+      }
+    : {
+        background: '#F1F5F9',
+        card: '#FFFFFF',
+        border: '#CBD5E1',
+        heading: '#0F172A',
+        description: '#64748B',
+        accent: '#087EAA',
+        footer: '#64748B',
+      };
+
+  const styles = createStyles(theme);
 
   const toggleSettings = [
     {
@@ -96,9 +114,9 @@ export default function SettingsScreen() {
   return (
     <ScrollView
       style={styles.container}
+      contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-
       <Text style={styles.heading}>Settings</Text>
 
       <Text style={styles.subtitle}>
@@ -110,11 +128,8 @@ export default function SettingsScreen() {
       </Text>
 
       {toggleSettings.map((item) => (
-
         <View key={item.title} style={styles.option}>
-
           <View style={styles.optionContent}>
-
             <Text style={styles.optionTitle}>
               {item.title}
             </Text>
@@ -122,23 +137,20 @@ export default function SettingsScreen() {
             <Text style={styles.description}>
               {item.description}
             </Text>
-
           </View>
 
           <Switch
             value={item.value}
             onValueChange={item.onChange}
             trackColor={{
-              false: '#334155',
+              false: '#64748B',
               true: '#087EAA',
             }}
             thumbColor={
               item.value ? '#42D9FF' : '#CBD5E1'
             }
           />
-
         </View>
-
       ))}
 
       <Text style={styles.sectionTitle}>
@@ -146,19 +158,16 @@ export default function SettingsScreen() {
       </Text>
 
       {settingsOptions.map((item) => (
-
         <Pressable
           key={item.title}
           style={styles.option}
           onPress={() => router.push(item.route as any)}
         >
-
           <Text style={styles.icon}>
             {item.icon}
           </Text>
 
           <View style={styles.optionContent}>
-
             <Text style={styles.optionTitle}>
               {item.title}
             </Text>
@@ -166,97 +175,95 @@ export default function SettingsScreen() {
             <Text style={styles.description}>
               {item.description}
             </Text>
-
           </View>
 
           <Text style={styles.arrow}>›</Text>
-
         </Pressable>
-
       ))}
 
       <Text style={styles.footer}>
         JARVIS Assistant v1.0.0
       </Text>
-
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: theme.background,
+    },
 
-  container: {
-    flex: 1,
-    backgroundColor: '#07111F',
-    padding: 20,
-  },
+    content: {
+      padding: 20,
+    },
 
-  heading: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: 'bold',
-    marginTop: 25,
-  },
+    heading: {
+      color: theme.heading,
+      fontSize: 28,
+      fontWeight: 'bold',
+      marginTop: 25,
+    },
 
-  subtitle: {
-    color: '#8295A8',
-    fontSize: 14,
-    marginTop: 8,
-    marginBottom: 25,
-  },
+    subtitle: {
+      color: theme.description,
+      fontSize: 14,
+      marginTop: 8,
+      marginBottom: 25,
+    },
 
-  sectionTitle: {
-    color: '#42D9FF',
-    fontSize: 12,
-    fontWeight: 'bold',
-    letterSpacing: 1.5,
-    marginTop: 15,
-    marginBottom: 14,
-  },
+    sectionTitle: {
+      color: theme.accent,
+      fontSize: 12,
+      fontWeight: 'bold',
+      letterSpacing: 1.5,
+      marginTop: 15,
+      marginBottom: 14,
+    },
 
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#102338',
-    padding: 16,
-    borderRadius: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#1B3B54',
-  },
+    option: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.card,
+      padding: 16,
+      borderRadius: 14,
+      marginBottom: 14,
+      borderWidth: 1,
+      borderColor: theme.border,
+    },
 
-  icon: {
-    fontSize: 25,
-    marginRight: 14,
-  },
+    icon: {
+      fontSize: 25,
+      marginRight: 14,
+    },
 
-  optionContent: {
-    flex: 1,
-  },
+    optionContent: {
+      flex: 1,
+    },
 
-  optionTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+    optionTitle: {
+      color: theme.heading,
+      fontSize: 16,
+      fontWeight: '600',
+    },
 
-  description: {
-    color: '#8295A8',
-    fontSize: 12,
-    marginTop: 5,
-  },
+    description: {
+      color: theme.description,
+      fontSize: 12,
+      marginTop: 5,
+    },
 
-  arrow: {
-    color: '#42D9FF',
-    fontSize: 28,
-  },
+    arrow: {
+      color: theme.accent,
+      fontSize: 28,
+    },
 
-  footer: {
-    color: '#526579',
-    textAlign: 'center',
-    fontSize: 12,
-    marginTop: 25,
-    marginBottom: 30,
-  },
-
-});
+    footer: {
+      color: theme.footer,
+      textAlign: 'center',
+      fontSize: 12,
+      marginTop: 25,
+      marginBottom: 30,
+    },
+  });

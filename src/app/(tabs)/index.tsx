@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 import {
   View,
@@ -21,15 +21,37 @@ import {
 
 import { processCommand } from '../../features/commands/commandProcessor';
 import { executeCommand } from '../../features/commands/commandExecutor';
+import { useAppSettings } from '../../context/AppSettingsContext';
 
 export default function HomeScreen() {
+  const {
+    voiceAssistant,
+    voiceResponse,
+  } = useAppSettings();
+
   const [isListening, setIsListening] = useState(false);
   const [command, setCommand] = useState('');
   const [response, setResponse] = useState(
     'Hello! I am JARVIS. How can I help you?'
   );
 
-  // Execute both typed and spoken commands
+  // Stop microphone when Voice Assistant is disabled
+  useEffect(() => {
+    if (!voiceAssistant) {
+      ExpoSpeechRecognitionModule.stop();
+      setIsListening(false);
+      setResponse('Voice Assistant is disabled. Enable it in Settings.');
+    }
+  }, [voiceAssistant]);
+
+  // Stop spoken response when Voice Response is disabled
+  useEffect(() => {
+    if (!voiceResponse) {
+      Speech.stop();
+    }
+  }, [voiceResponse]);
+
+  // Execute typed and spoken commands
   const runCommand = async (text: string) => {
     if (!text.trim()) {
       setResponse('Please enter a command first.');
@@ -47,12 +69,14 @@ export default function HomeScreen() {
 
     setResponse(executionMessage);
 
-    // Make JARVIS speak the response
-    Speech.speak(executionMessage, {
-      language: 'en-IN',
-      rate: 0.95,
-      pitch: 1.0,
-    });
+    // Speak only when Voice Response is enabled
+    if (voiceResponse) {
+      Speech.speak(executionMessage, {
+        language: 'en-IN',
+        rate: 0.95,
+        pitch: 1.0,
+      });
+    }
   };
 
   // Typed command handler
@@ -73,19 +97,20 @@ export default function HomeScreen() {
 
   // Receive recognized speech
   useSpeechRecognitionEvent('result', (event) => {
+    if (!voiceAssistant) return;
+
     const transcript = event.results[0]?.transcript;
 
     if (!transcript) return;
 
     setCommand(transcript);
 
-    // Execute only the final recognized sentence
     if (event.isFinal) {
       void runCommand(transcript);
     }
   });
 
-  // Handle speech recognition errors
+  // Speech recognition errors
   useSpeechRecognitionEvent('error', (event) => {
     if (event.error === 'no-speech') {
       console.log('No speech detected. Try speaking again.');
@@ -100,12 +125,19 @@ export default function HomeScreen() {
   // Start or stop voice recognition
   const handleMicPress = async () => {
     try {
+      // Check Voice Assistant setting
+      if (!voiceAssistant) {
+        setResponse(
+          'Voice Assistant is disabled. Enable it from Settings.'
+        );
+        return;
+      }
+
       if (isListening) {
         ExpoSpeechRecognitionModule.stop();
         return;
       }
 
-      // Request microphone permission
       const permission =
         await ExpoSpeechRecognitionModule.requestPermissionsAsync();
 
@@ -120,7 +152,6 @@ export default function HomeScreen() {
 
       Speech.stop();
 
-      // Start native speech recognition
       ExpoSpeechRecognitionModule.start({
         lang: 'en-IN',
         interimResults: true,
@@ -144,8 +175,6 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-
-        {/* Header */}
         <View style={styles.header}>
           <View>
             <Text style={styles.logo}>J.A.R.V.I.S</Text>
@@ -157,7 +186,6 @@ export default function HomeScreen() {
           <Text style={styles.robot}>🤖</Text>
         </View>
 
-        {/* Welcome */}
         <View style={styles.welcome}>
           <Text style={styles.greeting}>
             Hello, Praveen!
@@ -168,7 +196,6 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        {/* Assistant Status */}
         <View style={styles.statusContainer}>
           <View
             style={[
@@ -178,36 +205,43 @@ export default function HomeScreen() {
           />
 
           <Text style={styles.statusText}>
-            {isListening ? 'Listening...' : 'System Ready'}
+            {!voiceAssistant
+              ? 'Voice Assistant Disabled'
+              : isListening
+                ? 'Listening...'
+                : 'System Ready'}
           </Text>
         </View>
 
-        {/* Microphone */}
         <View style={styles.micSection}>
           <Pressable
             onPress={handleMicPress}
             style={[
               styles.micButton,
               isListening && styles.micActive,
+              !voiceAssistant && styles.micDisabled,
             ]}
           >
             <Text style={styles.micIcon}>🎙️</Text>
           </Pressable>
 
           <Text style={styles.micTitle}>
-            {isListening
-              ? 'JARVIS is listening'
-              : 'Tap to speak'}
+            {!voiceAssistant
+              ? 'Voice Assistant Disabled'
+              : isListening
+                ? 'JARVIS is listening'
+                : 'Tap to speak'}
           </Text>
 
           <Text style={styles.micSubtitle}>
-            {isListening
-              ? 'Speak your command clearly.'
-              : 'Your commands, my actions.'}
+            {!voiceAssistant
+              ? 'Enable Voice Assistant in Settings.'
+              : isListening
+                ? 'Speak your command clearly.'
+                : 'Your commands, my actions.'}
           </Text>
         </View>
 
-        {/* Response */}
         <View style={styles.responseContainer}>
           <Text style={styles.responseLabel}>
             JARVIS RESPONSE
@@ -218,7 +252,6 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        {/* Text Command */}
         <View style={styles.inputContainer}>
           <TextInput
             style={styles.input}
@@ -238,7 +271,6 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        {/* Examples */}
         <Text style={styles.sectionTitle}>
           TRY SAYING
         </Text>
@@ -259,7 +291,6 @@ export default function HomeScreen() {
             <Text style={styles.commandText}>{item}</Text>
           </Pressable>
         ))}
-
       </ScrollView>
     </View>
   );
@@ -343,6 +374,9 @@ const styles = StyleSheet.create({
   micActive: {
     backgroundColor: '#164C4A',
     borderColor: '#00FF99',
+  },
+  micDisabled: {
+    opacity: 0.45,
   },
   micIcon: {
     fontSize: 55,
